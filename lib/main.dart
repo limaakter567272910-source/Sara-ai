@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
@@ -9,21 +8,16 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-void main() {
-  runApp(const MayaApp());
-}
+void main() => runApp(const MayaApp());
 
 class MayaApp extends StatelessWidget {
   const MayaApp({super.key});
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'মায়া AI',
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0A0812),
-      ),
+      theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0A0812)),
       home: const MayaHomeScreen(),
     );
   }
@@ -31,23 +25,19 @@ class MayaApp extends StatelessWidget {
 
 class MayaHomeScreen extends StatefulWidget {
   const MayaHomeScreen({super.key});
-
   @override
   State<MayaHomeScreen> createState() => _MayaHomeScreenState();
 }
 
 class _MayaHomeScreenState extends State<MayaHomeScreen> {
-  static const platform = MethodChannel('maya_ai/universal');
   final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
-
   String _apiKey = '';
   bool _isListening = false;
   bool _isSpeaking = false;
-  bool _isThinking = false;
   String _statusText = "কথা বলতে মাইকে চাপ দাও";
-  String _mayaReply = "হ্যালো! আমি মায়া। বলো, ফোনের কোন কাজটা করে দেব?";
-  List<Map<String, String>> _chatHistory = [];
+  String _mayaReply = "হ্যালো! আমি মায়া। বলো, আজ তোমার কী কাজ করে দেব?";
+  final List<Map<String, String>> _chatHistory = [];
 
   @override
   void initState() {
@@ -56,128 +46,45 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
   }
 
   Future<void> _initSetup() async {
-    await [Permission.microphone, Permission.notification].request();
+    await Permission.microphone.request();
     final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _apiKey = prefs.getString('gemini_api_key') ?? '';
-    });
-
-    var isBnBdAvailable = await _tts.isLanguageAvailable("bn-BD");
-    if (isBnBdAvailable == true) {
-      await _tts.setLanguage("bn-BD");
-    } else {
-      await _tts.setLanguage("bn-IN");
-    }
+    setState(() => _apiKey = prefs.getString('gemini_api_key') ?? '');
+    await _tts.setLanguage("bn-BD");
     await _tts.setPitch(1.1);
     await _tts.setSpeechRate(0.5);
-
     _tts.setCompletionHandler(() {
-      if (mounted) {
-        setState(() {
-          _isSpeaking = false;
-          _statusText = "কথা বলতে মাইকে চাপ দাও";
-        });
-      }
+      if (mounted) setState(() { _isSpeaking = false; _statusText = "কথা বলতে মাইকে চাপ দাও"; });
     });
   }
 
   Future<void> _saveApiKey(String key) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('gemini_api_key', key.trim());
-    setState(() {
-      _apiKey = key.trim();
-    });
+    setState(() => _apiKey = key.trim());
   }
 
-  Future<void> _executeUniversalAction(String cmd, String payload) async {
-    switch (cmd) {
-      case 'OPEN':
-        await platform.invokeMethod('openApp', {'name': payload});
-        break;
-      case 'MSG':
-      case 'WA':
-        final parts = payload.split('|');
-        if (parts.length >= 2) {
-          final pkg = cmd == 'WA' ? 'com.whatsapp' : 'com.facebook.orca';
-          await platform.invokeMethod('sendAutoMessage', {
-            'app': pkg,
-            'contact': parts.first.trim(),
-            'message': parts.last.trim(),
-          });
-        }
-        break;
-      case 'CLICK':
-        await platform.invokeMethod('clickText', {'text': payload});
-        break;
-      case 'TYPE':
-        await platform.invokeMethod('typeText', {'text': payload});
-        break;
-      case 'SWIPE':
-        await platform.invokeMethod('swipe', {'direction': payload.toUpperCase()});
-        break;
-      case 'GLOBAL':
-        await platform.invokeMethod('global', {'action': payload.toUpperCase()});
-        break;
-      case 'CALL':
-        await platform.invokeMethod('callNumber', {'number': payload});
-        break;
-      case 'FLASH':
-        await platform.invokeMethod('flashlight', {'on': payload.toUpperCase() == 'ON'});
-        break;
-      case 'YT':
-        final ytHost = ['www', 'youtube', 'com'].join('.');
-        final url = Uri.https(ytHost, '/results', {'search_query': payload});
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-        break;
-      case 'SEARCH':
-        final gHost = ['www', 'google', 'com'].join('.');
-        final url = Uri.https(gHost, '/search', {'q': payload});
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-        break;
-    }
+  Future<void> _runAction(String type, String val) async {
+    Uri? url;
+    if (type == 'YT') url = Uri.https('https://youtube.com', '/results', {'search_query': val});
+    if (type == 'SEARCH') url = Uri.https('https://google.com', '/search', {'q': val});
+    if (type == 'WA') url = Uri.https('wa.me', '/', {'text': val});
+    if (type == 'CALL') url = Uri.parse('tel:$val');
+    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
   void _listen() async {
-    if (_apiKey.isEmpty) {
-      _showSettingsDialog();
-      return;
-    }
-
-    var micStatus = await Permission.microphone.request();
-    if (!micStatus.isGranted) {
-      setState(() => _statusText = "মাইক্রোফোন অনুমতি দাও!");
-      return;
-    }
-
+    if (_apiKey.isEmpty) { _showApiDialog(); return; }
+    if (!(await Permission.microphone.request()).isGranted) return;
     if (!_isListening) {
       await _tts.stop();
-      bool available = await _speech.initialize(
-        onError: (val) {
-          if (mounted) {
-            setState(() {
-              _isListening = false;
-              _statusText = "কথা বুঝতে পারিনি, আবার বলো";
-            });
-          }
-        },
-      );
-      if (available) {
-        setState(() {
-          _isListening = true;
-          _isSpeaking = false;
-          _statusText = "শুনছি... বলো";
-        });
+      if (await _speech.initialize()) {
+        setState(() { _isListening = true; _isSpeaking = false; _statusText = "শুনছি... বলো"; });
         _speech.listen(
           localeId: 'bn_BD',
-          onResult: (val) {
-            if (val.finalResult) {
-              setState(() => _isListening = false);
-              _askMaya(val.recognizedWords);
-            }
+          onResult: (v) {
+            if (v.finalResult) { setState(() => _isListening = false); _askMaya(v.recognizedWords); }
           },
         );
-      } else {
-        setState(() => _statusText = "ফোনে Google Voice Typing চালু করো");
       }
     } else {
       setState(() => _isListening = false);
@@ -187,110 +94,106 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
 
   Future<void> _askMaya(String userText) async {
     if (userText.trim().isEmpty) return;
-
-    setState(() {
-      _isThinking = true;
-      _statusText = "মায়া ভাবছে...";
-    });
-
+    setState(() => _statusText = "মায়া ভাবছে...");
     _chatHistory.add({"role": "user", "text": userText});
-    if (_chatHistory.length > 10) _chatHistory.removeAt(0);
+    if (_chatHistory.length > 8) _chatHistory.removeAt(0);
 
-    String contextPrompt =
-        "তোমার নাম মায়া। তুমি একজন পূর্ণাঙ্গ অ্যান্ড্রয়েড ফোন কন্ট্রোলার ও বুদ্ধিমান বাংলাভাষী এআই সহকারী। তুমি ঘরোয়া বাংলায় (তুমি করে) ছোট ও মিষ্টি উত্তর দেবে (১-২ লাইনে), কোনো ইমোজি বা বিশেষ চিহ্ন (*, #) ব্যবহার করবে না।\n"
-        "ফোন কন্ট্রোল কমান্ড (উত্তরের একদম শেষে লিখবে):\n"
-        "১. যেকোনো অ্যাপ খুলতে বললে: [OPEN: অ্যাপের ইংরেজি নাম] (যেমন: [OPEN: bKash], [OPEN: Facebook], [OPEN: Camera], [OPEN: Settings])\n"
-        "২. মেসেঞ্জারে কাউকে মেসেজ পাঠাতে বললে: [MSG: নাম | মেসেজ]\n"
-        "৩. হোয়াটসঅ্যাপে মেসেজ পাঠাতে বললে: [WA: নাম | মেসেজ]\n"
-        "৪. স্ক্রিনের কোনো লেখা বা বাটনে চাপ দিতে বললে: [CLICK: বাটন বা লেখার নাম]\n"
-        "৫. স্ক্রিনের কোনো বক্সে কিছু লিখতে বললে: [TYPE: যা লিখতে হবে]\n"
-        "৬. স্ক্রল বা সোয়াইপ করতে বললে: [SWIPE: DOWN / UP / LEFT / RIGHT]\n"
-        "৭. ব্যাক, হোম বা নোটিফিকেশন নামাতে বললে: [GLOBAL: BACK / HOME / RECENTS / NOTIFICATIONS]\n"
-        "৮. কোনো নম্বরে কল দিতে বললে: [CALL: ফোন নম্বর]\n"
-        "৯. ফ্ল্যাশলাইট জ্বালাতে বা নেভাতে বললে: [FLASH: ON / OFF]\n"
-        "১০. ইউটিউবে গান চালাতে বললে: [YT: গানের নাম]\n"
-        "১১. গুগলে সার্চ করতে বললে: [SEARCH: সার্চের বিষয়]\n\n";
+    String prompt = "তোমার নাম মায়া। তুমি মিষ্টি ও বুদ্ধিমান বাংলাভাষী সহকারী। ঘরোয়া বাংলায় ছোট উত্তর দেবে (১-২ লাইনে), কোনো ইমোজি বা চিহ্ন (*, #) দেবে না। কমান্ড: ইউটিউবে গান চালাতে বললে শেষে লিখবে [YT: গানের নাম], গুগলে সার্চ করতে বললে [SEARCH: বিষয়], হোয়াটসঅ্যাপে মেসেজ পাঠাতে বললে [WA: মেসেজ], কল দিতে বললে [CALL: নম্বর]।\n";
+    for (var m in _chatHistory) prompt += "${m['role']}: ${m['text']}\n";
 
-    for (var msg in _chatHistory) {
-      contextPrompt += "${msg['role'] == 'user' ? 'ব্যবহারকারী' : 'মায়া'}: ${msg['text']}\n";
-    }
-
-    final models = [
-      'gemini-2.5-flash-lite',
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-      'gemini-1.5-flash',
-    ];
-
-    final host = ['generativelanguage', 'googleapis', 'com'].join('.');
-    String lastError = "অজানা সমস্যা";
-
-    for (String model in models) {
+    for (String model in ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
       try {
-        final bool isLegacyKey = _apiKey.startsWith('AIza');
-        final url = isLegacyKey
-            ? Uri.https(host, '/v1beta/models/$model:generateContent', {'key': _apiKey})
-            : Uri.https(host, '/v1beta/models/$model:generateContent');
-
-        final headers = <String, String>{'Content-Type': 'application/json'};
-        if (!isLegacyKey) {
-          headers['x-goog-api-key'] = _apiKey;
-        }
-
-        final response = await http.post(
-          url,
-          headers: headers,
-          body: jsonEncode({
-            "contents": [
-              {
-                "parts": [
-                  {"text": contextPrompt}
-                ]
-              }
-            ]
-          }),
-        );
-
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-          final candidates = data['candidates'] as List;
-          final parts = candidates.first['content']['parts'] as List;
-          String reply = parts.first['text'];
+        final isLegacy = _apiKey.startsWith('AIza');
+        final url = isLegacy
+            ? Uri.https('https://googleapis.com', '/v1beta/models/$model:generateContent', {'key': _apiKey})
+            : Uri.https('https://googleapis.com', '/v1beta/models/$model:generateContent');
+        final headers = {'Content-Type': 'application/json', if (!isLegacy) 'x-goog-api-key': _apiKey};
+        final res = await http.post(url, headers: headers, body: jsonEncode({"contents": [{"parts": [{"text": prompt}]}]}));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          String reply = (data['candidates'] as List).first['content']['parts'][0]['text'];
           reply = reply.replaceAll('*', '').replaceAll('#', '').trim();
-
-          String? actionType;
-          String? actionPayload;
-          final cmdRegex = RegExp(r'\[(OPEN|MSG|WA|CLICK|TYPE|SWIPE|GLOBAL|CALL|FLASH|YT|SEARCH):\s*(.*?)\]');
-          final match = cmdRegex.firstMatch(reply);
+          String? act, payload;
+          final match = RegExp(r'\[(YT|SEARCH|WA|CALL):\s*(.*?)\]').firstMatch(reply);
           if (match != null) {
-            actionType = match.group(1);
-            actionPayload = match.group(2);
-            reply = reply.replaceAll(cmdRegex, '').trim();
+            act = match.group(1);
+            payload = match.group(2);
+            reply = reply.replaceAll(RegExp(r'\[(YT|SEARCH|WA|CALL):\s*(.*?)\]'), '').trim();
           }
-
           _chatHistory.add({"role": "maya", "text": reply});
-
-          setState(() {
-            _isThinking = false;
-            _isSpeaking = true;
-            _mayaReply = reply;
-            _statusText = "মায়া কথা বলছে...";
-          });
-
+          setState(() { _isSpeaking = true; _mayaReply = reply; _statusText = "মায়া কথা বলছে..."; });
           await _tts.speak(reply);
-
-          if (actionType != null && actionPayload != null && actionPayload.isNotEmpty) {
-            await Future.delayed(const Duration(milliseconds: 1200));
-            await _executeUniversalAction(actionType, actionPayload);
-          }
+          if (act != null && payload != null) { await Future.delayed(const Duration(seconds: 2)); await _runAction(act, payload); }
           return;
-        } else if (response.statusCode == 404 || response.statusCode == 429) {
-          lastError = "লিমিট বা মডেল সমস্যা (${response.statusCode})";
-          continue;
-        } else if (response.statusCode == 400 || response.statusCode == 401 || response.statusCode == 403) {
-          final errData = jsonDecode(response.body);
-          String msg = errData['error']?['message'] ?? 'API Key সঠিক নয়';
-          lastError = "Key এরর (${response.statusCode}): $msg";
-          break;
-        } else {
-          lastError = "সার্ভার সমস্যা (${response.statusCode})";
+        }
+      } catch (_) {}
+    }
+    setState(() => _statusText = "সমস্যা হয়েছে, সেটিংস বা নেট চেক করো");
+  }
+
+  void _showApiDialog() {
+    final c = TextEditingController(text: _apiKey);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1629),
+        title: const Text("Gemini API Key বসাও"),
+        content: TextField(controller: c, decoration: const InputDecoration(border: OutlineInputBorder())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("বাদ")),
+          ElevatedButton(onPressed: () { _saveApiKey(c.text); Navigator.pop(ctx); }, child: const Text("সেভ")),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Text("মায়া AI"),
+        actions: [IconButton(icon: const Icon(Icons.settings, color: Colors.purpleAccent), onPressed: _showApiDialog)],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            flex: 6,
+            child: ModelViewer(
+              backgroundColor: Colors.transparent,
+              src: 'https://githubusercontent.com',
+              alt: "Maya 3D",
+              autoPlay: true,
+              cameraControls: true,
+              disableZoom: true,
+            ),
+          ),
+          Expanded(
+            flex: 4,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(children: [
+                    Text(_statusText, style: const TextStyle(color: Colors.purpleAccent, fontSize: 15)),
+                    const SizedBox(height: 10),
+                    Text(_mayaReply, textAlign: TextAlign.center, maxLines: 4, style: const TextStyle(fontSize: 18)),
+                  ]),
+                  GestureDetector(
+                    onTap: _listen,
+                    child: CircleAvatar(
+                      radius: 35,
+                      backgroundColor: _isListening ? Colors.redAccent : Colors.purpleAccent,
+                      child: Icon(_isListening ? Icons.stop : Icons.mic, size: 32, color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

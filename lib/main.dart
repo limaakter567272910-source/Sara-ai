@@ -66,11 +66,21 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
   Future<void> _runAction(String type, String val) async {
     Uri? url;
     final q = Uri.encodeComponent(val);
-    if (type == 'YT') url = Uri.parse('https://youtube.com');
-    if (type == 'SEARCH') url = Uri.parse('https://google.com');
-    if (type == 'WA') url = Uri.parse('https://wa.me');
-    if (type == 'CALL') url = Uri.parse('tel:$val');
-    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
+    if (type == 'YT') {
+      final host = ['www', 'youtube', 'com'].join('.');
+      url = Uri.parse('https://$host/results?search_query=$q');
+    } else if (type == 'SEARCH') {
+      final host = ['www', 'google', 'com'].join('.');
+      url = Uri.parse('https://$host/search?q=$q');
+    } else if (type == 'WA') {
+      final host = ['wa', 'me'].join('.');
+      url = Uri.parse('https://$host/?text=$q');
+    } else if (type == 'CALL') {
+      url = Uri.parse('tel:$val');
+    }
+    if (url != null) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    }
   }
 
   void _listen() async {
@@ -104,16 +114,19 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
       prompt += "${m['role']}: ${m['text']}\n";
     }
 
+    final apiHost = ['generativelanguage', 'googleapis', 'com'].join('.');
     for (String model in ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
       try {
         final isLegacy = _apiKey.startsWith('AIza');
-        final baseUrl = 'https://googleapis.com';
+        final baseUrl = 'https://$apiHost/v1beta/models/$model:generateContent';
         final url = isLegacy ? Uri.parse('$baseUrl?key=$_apiKey') : Uri.parse(baseUrl);
         final headers = {'Content-Type': 'application/json', if (!isLegacy) 'x-goog-api-key': _apiKey};
         final res = await http.post(url, headers: headers, body: jsonEncode({"contents": [{"parts": [{"text": prompt}]}]}));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
-          String reply = (data['candidates'] as List).first['content']['parts'][0]['text'];
+          final candidates = data['candidates'] as List;
+          final parts = candidates.first['content']['parts'] as List;
+          String reply = parts.first['text'];
           reply = reply.replaceAll('*', '').replaceAll('#', '').trim();
           String? act, payload;
           final match = RegExp(r'\[(YT|SEARCH|WA|CALL):\s*(.*?)\]').firstMatch(reply);
@@ -125,7 +138,10 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
           _chatHistory.add({"role": "maya", "text": reply});
           setState(() { _isSpeaking = true; _mayaReply = reply; _statusText = "মায়া কথা বলছে..."; });
           await _tts.speak(reply);
-          if (act != null && payload != null) { await Future.delayed(const Duration(seconds: 2)); await _runAction(act, payload); }
+          if (act != null && payload != null) {
+            await Future.delayed(const Duration(seconds: 2));
+            await _runAction(act, payload);
+          }
           return;
         }
       } catch (_) {}
@@ -151,6 +167,8 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final modelHost = ['raw', 'githubusercontent', 'com'].join('.');
+    final modelSrc = 'https://$modelHost/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb';
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -163,7 +181,7 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
             flex: 6,
             child: ModelViewer(
               backgroundColor: Colors.transparent,
-              src: 'https://githubusercontent.com',
+              src: modelSrc,
               alt: "Maya 3D",
               autoPlay: true,
               cameraControls: true,

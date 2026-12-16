@@ -1,0 +1,19 @@
+name: maya_ai
+description: Maya AI Bengali Voice Assistant
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.1
+  speech_to_text: ^6.6.0
+  flutter_tts: ^4.0.2
+  shared_preferences: ^2.2.3
+  permission_handler: ^11.3.1
+
+flutter:
+  uses-material-design: true

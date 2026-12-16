@@ -65,9 +65,10 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
 
   Future<void> _runAction(String type, String val) async {
     Uri? url;
-    if (type == 'YT') url = Uri.https('https://youtube.com', '/results', {'search_query': val});
-    if (type == 'SEARCH') url = Uri.https('https://google.com', '/search', {'q': val});
-    if (type == 'WA') url = Uri.https('wa.me', '/', {'text': val});
+    final q = Uri.encodeComponent(val);
+    if (type == 'YT') url = Uri.parse('https://youtube.com');
+    if (type == 'SEARCH') url = Uri.parse('https://google.com');
+    if (type == 'WA') url = Uri.parse('https://wa.me');
     if (type == 'CALL') url = Uri.parse('tel:$val');
     if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
   }
@@ -99,14 +100,15 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
     if (_chatHistory.length > 8) _chatHistory.removeAt(0);
 
     String prompt = "তোমার নাম মায়া। তুমি মিষ্টি ও বুদ্ধিমান বাংলাভাষী সহকারী। ঘরোয়া বাংলায় ছোট উত্তর দেবে (১-২ লাইনে), কোনো ইমোজি বা চিহ্ন (*, #) দেবে না। কমান্ড: ইউটিউবে গান চালাতে বললে শেষে লিখবে [YT: গানের নাম], গুগলে সার্চ করতে বললে [SEARCH: বিষয়], হোয়াটসঅ্যাপে মেসেজ পাঠাতে বললে [WA: মেসেজ], কল দিতে বললে [CALL: নম্বর]।\n";
-    for (var m in _chatHistory) prompt += "${m['role']}: ${m['text']}\n";
+    for (var m in _chatHistory) {
+      prompt += "${m['role']}: ${m['text']}\n";
+    }
 
     for (String model in ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
       try {
         final isLegacy = _apiKey.startsWith('AIza');
-        final url = isLegacy
-            ? Uri.https('https://googleapis.com', '/v1beta/models/$model:generateContent', {'key': _apiKey})
-            : Uri.https('https://googleapis.com', '/v1beta/models/$model:generateContent');
+        final baseUrl = 'https://googleapis.com';
+        final url = isLegacy ? Uri.parse('$baseUrl?key=$_apiKey') : Uri.parse(baseUrl);
         final headers = {'Content-Type': 'application/json', if (!isLegacy) 'x-goog-api-key': _apiKey};
         final res = await http.post(url, headers: headers, body: jsonEncode({"contents": [{"parts": [{"text": prompt}]}]}));
         if (res.statusCode == 200) {

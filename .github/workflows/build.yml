@@ -19,7 +19,7 @@ jobs:
           channel: 'stable'
       - name: Create Android Project Files
         run: flutter create . --platforms=android
-      - name: Setup Universal Background & Accessibility Engine
+      - name: Setup Universal Background and Accessibility Engine
         run: |
           mkdir -p android/app/src/main/res/xml
           cat << 'EOF' > android/app/src/main/res/xml/accessibility_service_config.xml
@@ -58,8 +58,8 @@ jobs:
                   val openIntent = packageManager.getLaunchIntentForPackage(packageName)
                   val pendingIntent = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE)
                   val notification = NotificationCompat.Builder(this, channelId)
-                      .setContentTitle("মায়া AI সচল আছে")
-                      .setContentText("ব্যাকগ্রাউন্ডে তোমার কমান্ডের জন্য প্রস্তুত")
+                      .setContentTitle("Maya AI Active")
+                      .setContentText("Ready in background")
                       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                       .setContentIntent(pendingIntent)
                       .build()

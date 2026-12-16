@@ -125,7 +125,6 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
       final url = Uri.https(
         host,
         '/v1beta/models/gemini-2.5-flash:generateContent',
-        {'key': _apiKey},
       );
 
       String contextPrompt =
@@ -137,7 +136,10 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
 
       final response = await http.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': _apiKey,
+        },
         body: jsonEncode({
           "contents": [
             {
@@ -167,7 +169,7 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
       } else {
         setState(() {
           _isThinking = false;
-          _statusText = "API Key ভুল বা সমস্যা হয়েছে!";
+          _statusText = "সমস্যা (${response.statusCode}): সেটিংস চেক করো";
         });
       }
     } catch (e) {
@@ -188,7 +190,7 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
         content: TextField(
           controller: controller,
           decoration: const InputDecoration(
-            hintText: "AIzaSy...",
+            hintText: "AQ.Ab8...",
             border: OutlineInputBorder(),
           ),
         ),

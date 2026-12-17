@@ -1,11 +1,11 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() => runApp(const MayaApp());
@@ -29,9 +29,11 @@ class MayaHomeScreen extends StatefulWidget {
   State<MayaHomeScreen> createState() => _MayaHomeScreenState();
 }
 
-class _MayaHomeScreenState extends State<MayaHomeScreen> {
+class _MayaHomeScreenState extends State<MayaHomeScreen> with SingleTickerProviderStateMixin {
   final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
+  late AnimationController _animController;
+
   String _apiKey = '';
   bool _isListening = false;
   bool _isSpeaking = false;
@@ -42,7 +44,14 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
   @override
   void initState() {
     super.initState();
+    _animController = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
     _initSetup();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
   }
 
   Future<void> _initSetup() async {
@@ -167,8 +176,6 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final modelHost = ['raw', 'githubusercontent', 'com'].join('.');
-    final modelSrc = 'https://$modelHost/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb';
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -179,41 +186,53 @@ class _MayaHomeScreenState extends State<MayaHomeScreen> {
         children: [
           Expanded(
             flex: 6,
-            child: ModelViewer(
-              backgroundColor: Colors.transparent,
-              src: modelSrc,
-              alt: "Maya 3D",
-              autoPlay: true,
-              cameraControls: true,
-              disableZoom: true,
-            ),
-          ),
-          Expanded(
-            flex: 4,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(children: [
-                    Text(_statusText, style: const TextStyle(color: Colors.purpleAccent, fontSize: 15)),
-                    const SizedBox(height: 10),
-                    Text(_mayaReply, textAlign: TextAlign.center, maxLines: 4, style: const TextStyle(fontSize: 18)),
-                  ]),
-                  GestureDetector(
-                    onTap: _listen,
-                    child: CircleAvatar(
-                      radius: 35,
-                      backgroundColor: _isListening ? Colors.redAccent : Colors.purpleAccent,
-                      child: Icon(_isListening ? Icons.stop : Icons.mic, size: 32, color: Colors.white),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _animController,
+                builder: (context, child) {
+                  final pulse = (_isSpeaking || _isListening)
+                      ? 1.0 + 0.12 * math.sin(_animController.value * 2 * math.pi * 3)
+                      : 1.0 + 0.03 * math.sin(_animController.value * 2 * math.pi);
+                  return Transform.scale(
+                    scale: pulse,
+                    child: Container(
+                      width: 210,
+                      height: 210,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: _isListening
+                              ? [Colors.cyanAccent, Colors.blue.shade900, Colors.transparent]
+                              : [Colors.purpleAccent, Colors.deepPurple.shade900, Colors.transparent],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (_isListening ? Colors.cyanAccent : Colors.purpleAccent).withOpacity(0.5),
+                            blurRadius: 50,
+                            spreadRadius: 15,
+                          )
+                        ],
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 150,
+                          height: 150,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF161124),
+                            border: Border.all(color: Colors.purpleAccent.withOpacity(0.6), width: 2),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(width: 14, height: 18, decoration: BoxDecoration(color: Colors.cyanAccent, borderRadius: BorderRadius.circular(10))),
+                                  const SizedBox(width: 28),
+                                  Container(width: 14, height: 18, decoration: BoxDecoration(color: Colors.cyanAccent, borderRadius: BorderRadius.circular(10))),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
